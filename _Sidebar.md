@@ -29,6 +29,7 @@
   - [[远端 Client 节点与本地配置 UI|legacy-v1-stack--remote-client-and-local-ui]]
 - [[macOS 桌面应用与桌面控制引擎|macos-desktop-app]]
   - [[本地权限与宿主环境诊断工具|macos-desktop-app--codebridge-probe-diagnostics]]
+  - [[桌面控制引擎与输入安全模型|macos-desktop-app--computer-engine-and-safety]]
   - [[原生工作台与外部后台服务管理|macos-desktop-app--macos-app-workbench]]
   - [[应用签名、打包与本地冒烟脚本|macos-desktop-app--macos-signing-and-packaging]]
 - [[项目总览与快速开始|overview]]
