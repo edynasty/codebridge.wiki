@@ -4,7 +4,10 @@
 
 ## 项目定位与设计原则
 
-CodeBridge（当前主线为 **CodeBridge V2**）用于将 AI 客户端——包括通过 OpenAI Secure MCP Tunnel 接入的 ChatGPT（Web / Desktop / Mobile）以及通过 stdio 接入的本地 MCP 客户端（Claude Desktop、Cursor、Codex、Antigravity 等）——连接到开发者的真实 macOS 开发环境（[`README.md:1-7`](https://github.com/edynasty/codebridge/blob/main/README.md#L1-L7)）。
+CodeBridge（当前主线为 **CodeBridge V2**）用于将 AI 客户端——包括通过 OpenAI Secure MCP Tunnel 接入的 ChatGPT 以及通过 stdio 接入的本地 MCP 客户端（Claude Desktop、Cursor、Codex、Antigravity 等）——连接到开发者的真实 **macOS 与 Windows** 开发环境，无需公网 TCP 监听或自托管服务端（[`README.md:1-8`](https://github.com/edynasty/codebridge/blob/main/README.md#L1-L8)）：
+
+- **macOS**：单用户 LaunchAgent（`codebridged`，Go）+ 原生 SwiftUI/AppKit 桌面应用与菜单栏宿主适配器（`CodeBridge.app`），提供桌面观测与控制，发布为 `.dmg` 安装包（[`README.md:1-8`](https://github.com/edynasty/codebridge/blob/main/README.md#L1-L8)，[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)）。
+- **Windows 10/11 (x64)**：本地 Windows 守护进程（`codebridged.exe`，纯 Go）+ 原生 WebView2 桌面控制中心（`CodeBridge.exe`），发布为 Inno Setup `.exe` 安装向导与便携 `.zip` 包（[`README.md:1-8`](https://github.com/edynasty/codebridge/blob/main/README.md#L1-L8)，[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)）。
 
 V2 围绕三个一级领域构建，并确立 **Bridge-first architecture, Background-by-default execution, Desktop-on-demand** 的演进原则（[`docs/v2/README.md:5-14`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L5-L14)）：
 
@@ -12,11 +15,11 @@ V2 围绕三个一级领域构建，并确立 **Bridge-first architecture, Backg
 2. **Runtime**：负责持久化会话（Session）、运行（Run）、ProviderSession、事件日志（Event）、产物（Artifact）与崩溃恢复（[`docs/v2/README.md:72-89`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L72-L89)）。
 3. **Computer**：负责按需观测与控制真实桌面，强制独占仲裁与物理用户输入即时抢占。
 
-系统所有能力默认失败关闭（fail-closed），且**不存在模型可见的权限授予路径**：文件、Shell、桌面与后台浏览器授权均由本机用户显式决定并绑定调用主体（[`README.md:125-129`](https://github.com/edynasty/codebridge/blob/main/README.md#L125-L129)，[`docs/v2/README.md:72-89`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L72-L89)）。
+系统所有能力默认失败关闭（fail-closed），且**不存在模型可见的权限授予路径**：文件、Shell、桌面与后台浏览器授权均由本机用户显式决定并绑定调用主体（[`README.md:135-139`](https://github.com/edynasty/codebridge/blob/main/README.md#L135-L139)，[`docs/v2/README.md:72-89`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L72-L89)）。
 
 ## 核心能力矩阵（V2 MCP 工具面）
 
-V2 MCP 服务端内置结构化 `Instructions` 与路由优先的工具描述，引导模型优先使用低延迟批量原生工具而非频繁调用 Shell（[`README.md:125-129`](https://github.com/edynasty/codebridge/blob/main/README.md#L125-L129)）。工具面按职责划分为 8 类（[`README.md:133-144`](https://github.com/edynasty/codebridge/blob/main/README.md#L133-L144)）：
+V2 MCP 服务端内置结构化 `Instructions` 与路由优先的工具描述，引导模型优先使用低延迟批量原生工具而非频繁调用 Shell（[`README.md:135-139`](https://github.com/edynasty/codebridge/blob/main/README.md#L135-L139)）。工具面按职责划分为 8 类（[`README.md:143-154`](https://github.com/edynasty/codebridge/blob/main/README.md#L143-L154)）：
 
 | 能力分类 | 代表 MCP 工具 | 关键行为与约束 |
 | --- | --- | --- |
@@ -27,20 +30,21 @@ V2 MCP 服务端内置结构化 `Instructions` 与路由优先的工具描述，
 | 桌面观测与控制 | `computer_displays`, `computer_start`, `computer_observe`, `computer_action`, `computer_status`, `computer_stop`, `preview_view` | 持续主体绑定桌面授权、动作绑定观测帧、物理键鼠输入立即抢占且仅人类可恢复、紧急停止，以及基于 WebRTC 的实时预览（[`docs/v2/README.md:19-25`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L19-L25)） |
 | 后台独立浏览器 | `browser_start`, `browser_navigate`, `browser_observe`, `browser_act`, `browser_credentials`, `browser_auth_required`, `browser_status`, `browser_stop` | 策略门禁的独立合规 Chromium 实例，不接触用户日常 Chrome 配置 |
 | 健康与诊断 | `health`, `ping` | 汇报守护进程状态、协议版本、存储/隧道健康度及 `computer_tcc.safe` |
-| 本地编码代理（可选） | `agent_start`, `agent_status`, `agent_result`, `agent_cancel`, `runs_list`, `events_wait` | **默认关闭**以保证长连接稳定；需通过 `-enable-agent-tools` 或 `CODEBRIDGE_ENABLE_AGENT_TOOLS=1` 开启，支持 `omp`、`codex`、`opencode` provider（[`cmd/codebridged/main.go:167-186`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L167-L186)） |
+| 本地编码代理（可选） | `agent_start`, `agent_status`, `agent_result`, `agent_cancel`, `runs_list`, `events_wait` | **默认关闭**以保证长连接稳定；需通过 `-enable-agent-tools` 或 `CODEBRIDGE_ENABLE_AGENT_TOOLS=1` 开启，支持 `omp`、`codex`、`opencode` provider（[`cmd/codebridged/main.go:168-187`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L168-L187)） |
 
 ## 架构对比：V2 原生单机宿主 vs 传统 V1 自托管
 
 ```mermaid
 flowchart TB
-  subgraph V2["V2: macOS 原生单机宿主（主架构）"]
-    V2Remote["ChatGPT (Web / Desktop / Mobile)"] -->|"OpenAI Secure MCP Tunnel"| Tunnel["tunnel-client (受托管子进程)"]
+  subgraph V2["V2: 原生单机宿主（主架构，macOS / Windows）"]
+    V2Remote["ChatGPT"] -->|"OpenAI Secure MCP Tunnel"| Tunnel["tunnel-client (受托管子进程)"]
     V2Local["本地 MCP 客户端 (Claude / Cursor / Codex / Antigravity)"] -->|"stdio"| Stdio["codebridged mcp-stdio"]
-    Tunnel -->|"Unix Socket + Per-Launch Bearer (run/mcp.sock)"| Daemon["codebridged (Go LaunchAgent, 外部独立安装)"]
-    Stdio -->|"Unix Socket (local_mcp)"| Daemon
+    Tunnel -->|"受保护本地通道 + Per-Launch Bearer (macOS: run/mcp.sock)"| Daemon["codebridged / codebridged.exe (Go 本地守护进程)"]
+    Stdio -->|"本地 MCP 通道 (local_mcp)"| Daemon
     Daemon --> Store["SQLite runtime.db + AgentRuntime"]
-    Daemon -->|"Host IPC Unix Socket (Security.framework 活体签名校验)"| App["CodeBridge.app (SwiftUI + AppKit + CodeBridgeComputer)"]
+    Daemon -->|"Host IPC Unix Socket (macOS: Security.framework 活体签名校验)"| App["CodeBridge.app (macOS SwiftUI + AppKit + CodeBridgeComputer)"]
     App --> TCC["macOS TCC 边界 (仅 App 持有录屏 / 辅助功能 / 输入监控)"]
+    Daemon -->|"本地宿主控制通道"| WinApp["CodeBridge.exe (Windows Go + WebView2 桌面控制中心)"]
   end
 
   subgraph V1["V1: 跨平台自托管中继（Legacy）"]
@@ -50,28 +54,29 @@ flowchart TB
   end
 ```
 
-两种架构的适用场景与安全边界对比如下（[`README.md:125-129`](https://github.com/edynasty/codebridge/blob/main/README.md#L125-L129)，[`README.md:299-318`](https://github.com/edynasty/codebridge/blob/main/README.md#L299-L318)，[`docs/v2/README.md:72-89`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L72-L89)，[`docs/architecture.md:3-110`](https://github.com/edynasty/codebridge/blob/main/docs/architecture.md#L3-L110)）：
+两种架构的适用场景与安全边界对比如下（[`README.md:1-8`](https://github.com/edynasty/codebridge/blob/main/README.md#L1-L8)，[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)，[`README.md:135-139`](https://github.com/edynasty/codebridge/blob/main/README.md#L135-L139)，[`README.md:309-328`](https://github.com/edynasty/codebridge/blob/main/README.md#L309-L328)，[`docs/v2/README.md:72-89`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L72-L89)，[`docs/architecture.md:3-110`](https://github.com/edynasty/codebridge/blob/main/docs/architecture.md#L3-L110)）：
 
 | 维度 | CodeBridge V2（主架构） | 传统 V1（Legacy 自托管） |
 | --- | --- | --- |
-| **适用场景** | 单机 macOS（macOS 13+）深度开发、本地 MCP 直连、原生桌面控制/预览与后台浏览器 | 非 macOS 宿主机（Linux / Windows / 远端服务器）经自建公网 HTTPS 接入 |
-| **核心进程** | 外部 per-user LaunchAgent `codebridged`（Go）+ 签名原生应用 `CodeBridge.app`（Swift） | 公网控制面 `codebridge-manager` + 受管端 `codebridge-client` + 诊断工具 `codebridge-doctor` |
-| **公网暴露与传输** | **零公网 TCP 端口**：MCP 仅监听 `0700` 目录下的 Unix Socket（`run/mcp.sock`），由守护进程托管的 `tunnel-client` 以每次启动生成的 Bearer 令牌反向连接 | `codebridge-manager` 暴露公网 HTTPS `/mcp`，`codebridge-client` 发起出站 gRPC/HTTP2 `AgentService.Connect` 双向流 |
-| **身份与隔离边界** | `codebridged`（`CGO_ENABLED=1`）通过 macOS `Security.framework` 活体校验 `CodeBridge.app` 的 Team ID 与 Bundle ID（`com.codebridge.app`）；`DAEMON_COMPUTER_TCC_MUST_BE_NONE` 确保 TCC 权限仅归属 App | OAuth 2.1/PKCE 将 `sub` 经 `CODEBRIDGE_OAUTH_ACCOUNT_MAP` 映射到 `account_id`；设备凭据经一次性注册码签发，服务端仅存 SHA-256 哈希，客户端以 `0600` 本地保存 |
+| **适用场景** | 单机 macOS（macOS 13+）与 Windows 10/11 (x64) 深度开发、本地 MCP 直连、原生桌面控制/预览（macOS）与后台浏览器 | 非 macOS 宿主机（Linux / Windows / 远端服务器）经自建公网 HTTPS 接入 |
+| **核心进程** | macOS：外部 per-user LaunchAgent `codebridged`（Go）+ 签名原生应用 `CodeBridge.app`（Swift）；Windows：本地守护进程 `codebridged.exe`（纯 Go）+ 原生 WebView2 控制中心 `CodeBridge.exe` | 公网控制面 `codebridge-manager` + 受管端 `codebridge-client` + 诊断工具 `codebridge-doctor` |
+| **公网暴露与传输** | **零公网 TCP 端口**：由守护进程托管的 `tunnel-client` 以每次启动生成的 Bearer 令牌反向连接；macOS 上 MCP 仅监听 `0700` 目录下的 Unix Socket（`run/mcp.sock`） | `codebridge-manager` 暴露公网 HTTPS `/mcp`，`codebridge-client` 发起出站 gRPC/HTTP2 `AgentService.Connect` 双向流 |
+| **身份与隔离边界** | macOS 上 `codebridged`（`CGO_ENABLED=1`）通过 `Security.framework` 活体校验 `CodeBridge.app` 的 Team ID 与 Bundle ID（`com.codebridge.app`），`DAEMON_COMPUTER_TCC_MUST_BE_NONE` 确保 TCC 权限仅归属 App；Windows 由本地 `CodeBridge.exe` 直接管控本地授权与项目作用域 | OAuth 2.1/PKCE 将 `sub` 经 `CODEBRIDGE_OAUTH_ACCOUNT_MAP` 映射到 `account_id`；设备凭据经一次性注册码签发，服务端仅存 SHA-256 哈希，客户端以 `0600` 本地保存 |
 | **持久化与数据面** | SQLite `runtime.db` 持久化授权、项目、会话、事件日志与审计 | Manager 不落盘源码载荷，仅存设备/账号/凭据哈希；工具结果按 JSON Schema `outputSchema` 校验后返回 `structuredContent` |
-| **桌面与交互安全** | `TWO_CLASS_INPUT_TRUST_MODEL`（仅引擎自身合成事件受信任，其他输入立即抢占）、`DISPLAY_OFF_AWAKE` 与系统休眠区分、帧绑定操作 | 仅面向受限工作区代码读写/搜索与受控代理运行，无 macOS 桌面控制能力 |
+| **桌面与交互安全** | `TWO_CLASS_INPUT_TRUST_MODEL`（仅引擎自身合成事件受信任，其他输入立即抢占）、`DISPLAY_OFF_AWAKE` 与系统休眠区分、帧绑定操作（macOS） | 仅面向受限工作区代码读写/搜索与受控代理运行，无 macOS 桌面控制能力 |
 
 ## 技术栈与顶层目录职责
 
 ### 技术栈
 
-- **Go `1.26.9`**（[`go.mod:1-15`](https://github.com/edynasty/codebridge/blob/main/go.mod#L1-L15)）：核心守护进程、MCP 服务端与 V1 服务端/客户端实现。V2 `codebridged` 必须开启 `CGO_ENABLED=1` 以调用 macOS `Security.framework` 校验 Host IPC 对端进程；V1 三件套使用 `CGO_ENABLED=0` 静态构建（`Makefile:58-69`）。
+- **Go `1.26.9`**（[`go.mod:1-17`](https://github.com/edynasty/codebridge/blob/main/go.mod#L1-L17)）：核心守护进程、MCP 服务端与 V1 服务端/客户端实现。macOS V2 `codebridged` 必须开启 `CGO_ENABLED=1` 以调用 macOS `Security.framework` 校验 Host IPC 对端进程；V1 三件套使用 `CGO_ENABLED=0` 静态构建（`Makefile:58-69`），Windows V2 `codebridged.exe` 与 `CodeBridge.exe` 采用纯 Go 构建（[`README.md:1-8`](https://github.com/edynasty/codebridge/blob/main/README.md#L1-L8)，[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)）。
 - **Swift `5.9`（macOS 13+）**（[`desktop/macos/Package.swift:1-29`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Package.swift#L1-L29)）：SwiftUI + AppKit 原生桌面与菜单栏宿主应用 `CodeBridge.app`，以及独立权限/输入探针 `codebridge-probe`；视频采集与硬件编码基于 ScreenCaptureKit 与 VideoToolbox（[`docs/v2/README.md:19-25`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L19-L25)）。
-- **SQLite（`modernc.org/sqlite v1.59.0`）**（[`go.mod:13`](https://github.com/edynasty/codebridge/blob/main/go.mod#L13)）：纯 Go SQLite 驱动，支撑 `codebridged` 的持久化 Runtime Store（`runtime.db`）（[`cmd/codebridged/main.go:159-187`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L159-L187)）。
-- **MCP SDK（`github.com/modelcontextprotocol/go-sdk v1.8.0`）**（[`go.mod:7`](https://github.com/edynasty/codebridge/blob/main/go.mod#L7)）：提供 MCP Streamable HTTP 与 stdio 协议栈及工具 Schema 校验。
-- **WebRTC（`github.com/pion/webrtc/v4 v4.2.3-securityfix`）**（[`go.mod:22-37`](https://github.com/edynasty/codebridge/blob/main/go.mod#L22-L37)）：守护进程侧承载实况桌面预览的 RTP/H.264 媒体通道（[`docs/v2/README.md:21`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L21)）。
-- **gRPC 与 Protobuf（`google.golang.org/grpc v1.84.0`、`google.golang.org/protobuf v1.36.11`）**（[`go.mod:11-12`](https://github.com/edynasty/codebridge/blob/main/go.mod#L11-L12)）：V1 Manager 与 Local Agent 之间的出站双向流通信（[`docs/architecture.md:15-20`](https://github.com/edynasty/codebridge/blob/main/docs/architecture.md#L15-L20)）。
-- **身份与安全依赖**（[`go.mod:6-10`](https://github.com/edynasty/codebridge/blob/main/go.mod#L6-L10)，[`go.mod:43`](https://github.com/edynasty/codebridge/blob/main/go.mod#L43)）：`github.com/golang-jwt/jwt/v5 v5.3.1`、`golang.org/x/oauth2 v0.36.0`、`golang.org/x/crypto v0.57.0`。
+- **Windows WebView2（`github.com/jchv/go-webview2`）**（[`go.mod:7`](https://github.com/edynasty/codebridge/blob/main/go.mod#L7)，[`go.mod:23`](https://github.com/edynasty/codebridge/blob/main/go.mod#L23)）：为纯 Go Windows 原生桌面控制中心 `CodeBridge.exe` 提供 WebView2 绑定及加载器依赖（`github.com/jchv/go-winloader`），用于本地授权、项目作用域、会话日志、双向消息通道与隧道密钥控制（[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)）。
+- **SQLite（`modernc.org/sqlite v1.59.0`）**（[`go.mod:16`](https://github.com/edynasty/codebridge/blob/main/go.mod#L16)）：纯 Go SQLite 驱动，支撑 `codebridged` 的持久化 Runtime Store（`runtime.db`）（[`cmd/codebridged/main.go:160-188`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L160-L188)）。
+- **MCP SDK（`github.com/modelcontextprotocol/go-sdk v1.8.0`）**（[`go.mod:8`](https://github.com/edynasty/codebridge/blob/main/go.mod#L8)）：提供 MCP Streamable HTTP 与 stdio 协议栈及工具 Schema 校验。
+- **WebRTC（`github.com/pion/webrtc/v4 v4.2.3-securityfix`、`github.com/pion/interceptor v0.1.43`）**（[`go.mod:9-10`](https://github.com/edynasty/codebridge/blob/main/go.mod#L9-L10)，[`go.mod:26-39`](https://github.com/edynasty/codebridge/blob/main/go.mod#L26-L39)）：守护进程侧承载实况桌面预览的 RTP/H.264 媒体通道（[`docs/v2/README.md:21`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L21)）。
+- **gRPC 与 Protobuf（`google.golang.org/grpc v1.84.0`、`google.golang.org/protobuf v1.36.11`）**（[`go.mod:14-15`](https://github.com/edynasty/codebridge/blob/main/go.mod#L14-L15)）：V1 Manager 与 Local Agent 之间的出站双向流通信（[`docs/architecture.md:15-20`](https://github.com/edynasty/codebridge/blob/main/docs/architecture.md#L15-L20)）。
+- **身份与安全依赖**（[`go.mod:6`](https://github.com/edynasty/codebridge/blob/main/go.mod#L6)，[`go.mod:11`](https://github.com/edynasty/codebridge/blob/main/go.mod#L11)，[`go.mod:45`](https://github.com/edynasty/codebridge/blob/main/go.mod#L45)）：`github.com/golang-jwt/jwt/v5 v5.3.1`、`golang.org/x/oauth2 v0.36.0`、`golang.org/x/crypto v0.57.0`。
 
 ### 顶层目录与模块职责
 
@@ -79,19 +84,22 @@ flowchart TB
 
 | 顶层目录 | 对应模块条目 | 核心职责 |
 | --- | --- | --- |
-| `cmd/` | `modules/cmd` | Go 可执行入口：V2 守护进程 `codebridged`（[`cmd/codebridged/main.go:33-98`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L33-L98)），以及 V1 `codebridge-manager`、`codebridge-client`、`codebridge-doctor` 等（`Makefile:58-81`） |
+| `cmd/` | `modules/cmd` | Go 可执行入口：V2 守护进程 `codebridged`（[`cmd/codebridged/main.go:34-99`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L34-L99)），以及 V1 `codebridge-manager`、`codebridge-client`、`codebridge-doctor` 等（`Makefile:58-81`） |
 | `internal/` | `modules/daemon`, `modules/runtime`, `modules/hostipc`, `modules/agentops`, `modules/agentprovider`, `modules/projectops`, `modules/manager` | V2 守护进程内核、SQLite 运行时存储、Host IPC 服务端与签名鉴权、本地 Agent Provider（OMP/Codex/OpenCode）、项目管理与 V1 Manager/Client 核心逻辑 |
 | `desktop/macos/` | `modules/codebridgeapp`, `modules/codebridgeipc`, `modules/codebridgecomputer`, `modules/codebridge-probe` | Swift 5.9 包 `CodeBridgeMac`（[`desktop/macos/Package.swift:17-85`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Package.swift#L17-L85)）：含 `CodeBridgeApp` 菜单栏与桌面界面、`CodeBridgeIPC` 协议客户端、`CodeBridgeComputer` 仲裁与安全原语、`codebridge-probe` 探针，以及 `Building` 签名打包脚本 |
+| `desktop/windows/` | `modules/windows` | Windows 10/11 (x64) 原生 WebView2 桌面控制中心 `CodeBridge.exe` 与安装包相关实现（[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)） |
 | `schema/` | `modules/schema` | 能力清单、Host IPC 协议及 SQLite 存储 Schema 定义 |
 | `deploy/` | `modules/deploy` | LaunchAgent 模板、V1/V2 ChatGPT/Codex Agent Plugin 包模板及运维脚本（`Makefile:91-108`） |
 | `tools/` | `modules/tools` | 插件打包工具 `pluginpack`、旧应用清理工具及验收辅助脚本（`Makefile:82-118`） |
-| `docs/` | — | V2 架构、授权模型、Provider 契约、阶段验收证据（[`docs/v2/README.md:15-70`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L15-L70)）及 V1 部署/OAuth/架构文档（[`README.md:313-329`](https://github.com/edynasty/codebridge/blob/main/README.md#L313-L329)） |
+| `docs/` | — | V2 架构、授权模型、Provider 契约、阶段验收证据（[`docs/v2/README.md:15-70`](https://github.com/edynasty/codebridge/blob/main/docs/v2/README.md#L15-L70)）及 V1 部署/OAuth/架构文档（[`README.md:323-339`](https://github.com/edynasty/codebridge/blob/main/README.md#L323-L339)） |
 
 ## 开发者快速开始（macOS V2）
 
+> 若仅需直接使用预编译桌面发行版，可从 GitHub Releases 下载 macOS `.dmg`（无 Developer ID 签名时为 `_unsigned-dev.dmg`）或 Windows 10/11 (x64) 安装向导 `CodeBridge_vX.Y.Z_windows_amd64_setup.exe` / 便携包 `codebridged_vX.Y.Z_windows_amd64.zip`（[`README.md:18-27`](https://github.com/edynasty/codebridge/blob/main/README.md#L18-L27)）。
+
 ### 1. 环境准备与签名身份校验
 
-前置条件：macOS 13+、Go `1.26.9+`（需原生 CGO 工具链）、Xcode Command Line Tools（Swift `5.9+`）、真实的 `Apple Development` 或 `Developer ID Application` 代码签名证书；可选安装 `ripgrep` 与 OpenAI `tunnel-client`（[`README.md:148-165`](https://github.com/edynasty/codebridge/blob/main/README.md#L148-L165)）。
+前置条件：macOS 13+、Go `1.26.9+`（需原生 CGO 工具链）、Xcode Command Line Tools（Swift `5.9+`）、真实的 `Apple Development` 或 `Developer ID Application` 代码签名证书；可选安装 `ripgrep` 与 OpenAI `tunnel-client`（[`README.md:158-175`](https://github.com/edynasty/codebridge/blob/main/README.md#L158-L175)）。
 
 ```bash
 git clone https://github.com/edynasty/codebridge.git
@@ -105,15 +113,15 @@ bash desktop/macos/Building/check-signing-identity.sh
 
 ```bash
 REV="$(git rev-parse --short HEAD)"
-make build-daemon VERSION="0.2.0-${REV}"
+make build-daemon VERSION="0.3.0-${REV}"
 bash desktop/macos/Building/build-app.sh \
-  --version 0.2.0 \
+  --version 0.3.0 \
   --build-number "${REV}" \
   --daemon bin/codebridged
 ```
 
-- `make build-daemon` 以 `CGO_ENABLED=1` 编译 `codebridged`（`Makefile:64-69`）。
-- `build-app.sh` 自动探测或通过 `--sign-identity` / `--team-id`（或环境变量 `CODEBRIDGE_SIGNING_IDENTITY` / `CODEBRIDGE_TEAM_ID`）验证真实苹果证书与 Team ID，执行 `swift build -c release`，将 `codebridged` 嵌入包内 `Contents/Resources/DaemonPayload/codebridged`，打包 `en.lproj` / `zh-Hans.lproj`，并按嵌套优先顺序以 `--options runtime --timestamp` 签名 `com.codebridge.probe`、`com.codebridge.daemon`、`com.codebridge.app`，最后执行 `codesign --verify --deep --strict`（[`desktop/macos/Building/build-app.sh:134-167`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L134-L167)，[`desktop/macos/Building/build-app.sh:211-246`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L211-L246)）。
+- 示例版本号 `0.3.0` 与一键安装指引一致（[`README.md:73-75`](https://github.com/edynasty/codebridge/blob/main/README.md#L73-L75)）；`make build-daemon` 以 `CGO_ENABLED=1` 编译 `codebridged`（`Makefile:64-69`）。
+- `build-app.sh` 自动探测或通过 `--sign-identity` / `--team-id`（或环境变量 `CODEBRIDGE_SIGNING_IDENTITY` / `CODEBRIDGE_TEAM_ID`）验证真实苹果证书与 Team ID，执行 `swift build -c release`，将 `codebridged` 嵌入包内 `Contents/Resources/DaemonPayload/codebridged`，打包 `en.lproj` / `zh-Hans.lproj`，并按嵌套优先顺序以 `--options runtime --timestamp` 签名 `com.codebridge.probe`、`com.codebridge.daemon`、`com.codebridge.app`，最后执行 `codesign --verify --deep --strict`（[`desktop/macos/Building/build-app.sh:134-169`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L134-L169)，[`desktop/macos/Building/build-app.sh:214-249`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L214-L249)）。
 
 ### 3. 安装应用与外部 LaunchAgent 服务
 
@@ -124,7 +132,7 @@ ditto desktop/macos/build/CodeBridge.app /Applications/CodeBridge.app
 open -a /Applications/CodeBridge.app
 ```
 
-随后在 `CodeBridge.app` 界面或菜单栏点击 **Settings & Diagnostics → Background Service: Install / Update…**（中文界面：**设置与诊断 → 后台服务：安装 / 更新…**）。安装器会验签内嵌负载，将 `codebridged` 原子安装到 App 包外部的 `~/Library/Application Support/CodeBridge/bin/codebridged`，生成并启动 `~/Library/LaunchAgents/com.codebridge.daemon.plist`（[`README.md:179-192`](https://github.com/edynasty/codebridge/blob/main/README.md#L179-L192)）。
+随后在 `CodeBridge.app` 界面或菜单栏点击 **Settings & Diagnostics → Background Service: Install / Update…**（中文界面：**设置与诊断 → 后台服务：安装 / 更新…**）。安装器会验签内嵌负载，将 `codebridged` 原子安装到 App 包外部的 `~/Library/Application Support/CodeBridge/bin/codebridged`，生成并启动 `~/Library/LaunchAgents/com.codebridge.daemon.plist`（[`README.md:189-202`](https://github.com/edynasty/codebridge/blob/main/README.md#L189-L202)）。
 
 验证守护进程健康度与 TCC 隔离安全：
 
@@ -132,11 +140,11 @@ open -a /Applications/CodeBridge.app
 ~/Library/Application\ Support/CodeBridge/bin/codebridged ctl health
 ```
 
-预期返回 `"status": "ok"` 且 `"computer_tcc": { "safe": true, ... }`（[`README.md:194-200`](https://github.com/edynasty/codebridge/blob/main/README.md#L194-L200)）。
+预期返回 `"status": "ok"` 且 `"computer_tcc": { "safe": true, ... }`（[`README.md:204-210`](https://github.com/edynasty/codebridge/blob/main/README.md#L204-L210)）。
 
 ### 4. 接入本地 MCP 客户端（`mcp-stdio`）
 
-本地客户端无需公网服务器或隧道，直接在客户端 MCP 配置中添加 stdio 服务（[`README.md:202-218`](https://github.com/edynasty/codebridge/blob/main/README.md#L202-L218)）：
+本地客户端无需公网服务器或隧道，直接在客户端 MCP 配置中添加 stdio 服务（[`README.md:212-228`](https://github.com/edynasty/codebridge/blob/main/README.md#L212-L228)）：
 
 ```json
 {
@@ -149,14 +157,14 @@ open -a /Applications/CodeBridge.app
 }
 ```
 
-- 按需在 `args` 中追加 `"-allow-computer"` 以向本地 stdio 客户端暴露 `computer_*` 工具；仅在使用自定义 `-run-dir` 时传入 `"-socket", "<PATH>"`（[`README.md:217-218`](https://github.com/edynasty/codebridge/blob/main/README.md#L217-L218)）。
-- 也可在 `CodeBridge.app` 的 **Connections & Tunnel → Local MCP Stdio Bridge** 直接复制配置 JSON（[`README.md:85-89`](https://github.com/edynasty/codebridge/blob/main/README.md#L85-L89)）。
+- 按需在 `args` 中追加 `"-allow-computer"` 以向本地 stdio 客户端暴露 `computer_*` 工具；仅在使用自定义 `-run-dir` 时传入 `"-socket", "<PATH>"`（[`README.md:227-228`](https://github.com/edynasty/codebridge/blob/main/README.md#L227-L228)）。
+- 也可在 `CodeBridge.app` 的 **Connections & Tunnel → Local MCP Stdio Bridge** 直接复制配置 JSON（[`README.md:95-99`](https://github.com/edynasty/codebridge/blob/main/README.md#L95-L99)）。
 
 ### 5. 配置远程 ChatGPT（OpenAI Secure MCP Tunnel，可选）
 
-1. 将 OpenAI `tunnel-client` 放到固定绝对路径（例如 `~/Library/Application Support/CodeBridge/vendor/tunnel-client/tunnel-client`）并赋予可执行权限（[`README.md:220-223`](https://github.com/edynasty/codebridge/blob/main/README.md#L220-L223)）。
-2. 在 `~/Library/LaunchAgents/com.codebridge.daemon.plist` 的 `EnvironmentVariables` 中设置 `CODEBRIDGE_TUNNEL_BINARY`（保留已有的 `CODEBRIDGE_APP_TEAM_ID` 与 `CODEBRIDGE_APP_BUNDLE_ID`）；若网络需代理，在 `ProgramArguments` 追加 `-tunnel-extra-arg=--control-plane.http-proxy=http://127.0.0.1:<PORT>`。后续通过 App 更新服务时，`LaunchAgentMerge` 会自动保留自定义参数与环境变量（[`README.md:224-226`](https://github.com/edynasty/codebridge/blob/main/README.md#L224-L226)）。
-3. 校验并重载 LaunchAgent（[`README.md:227-233`](https://github.com/edynasty/codebridge/blob/main/README.md#L227-L233)）：
+1. 将 OpenAI `tunnel-client` 放到固定绝对路径（例如 `~/Library/Application Support/CodeBridge/vendor/tunnel-client/tunnel-client`）并赋予可执行权限（[`README.md:230-233`](https://github.com/edynasty/codebridge/blob/main/README.md#L230-L233)）。
+2. 在 `~/Library/LaunchAgents/com.codebridge.daemon.plist` 的 `EnvironmentVariables` 中设置 `CODEBRIDGE_TUNNEL_BINARY`（保留已有的 `CODEBRIDGE_APP_TEAM_ID` 与 `CODEBRIDGE_APP_BUNDLE_ID`）；若网络需代理，在 `ProgramArguments` 追加 `-tunnel-extra-arg=--control-plane.http-proxy=http://127.0.0.1:<PORT>`。后续通过 App 更新服务时，`LaunchAgentMerge` 会自动保留自定义参数与环境变量（[`README.md:234-236`](https://github.com/edynasty/codebridge/blob/main/README.md#L234-L236)）。
+3. 校验并重载 LaunchAgent（[`README.md:237-243`](https://github.com/edynasty/codebridge/blob/main/README.md#L237-L243)）：
 
 ```bash
 plutil -lint ~/Library/LaunchAgents/com.codebridge.daemon.plist
@@ -165,8 +173,8 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.codebridge.daemon.
 launchctl kickstart -k "gui/$(id -u)/com.codebridge.daemon"
 ```
 
-4. 在 `CodeBridge.app` 打开 **Settings & Diagnostics → Tunnel / Connection Target…**（**设置与诊断 → 隧道 / 连接目标…**）录入 **Tunnel ID** 与 **Runtime Key**；密钥仅保存在 `0600` 文件中且不写入 plist 或日志，切换目标仅重启 `tunnel-client`（[`README.md:234`](https://github.com/edynasty/codebridge/blob/main/README.md#L234)，[`README.md:304`](https://github.com/edynasty/codebridge/blob/main/README.md#L304)）。
-5. 诊断与插件打包（勿使用绑定维护者 App ID 的 `make plugin-v2`，`Makefile:96-100`）：
+4. 在 `CodeBridge.app` 打开 **Settings & Diagnostics → Tunnel / Connection Target…**（**设置与诊断 → 隧道 / 连接目标…**）录入 **Tunnel ID** 与 **Runtime Key**；密钥仅保存在 `0600` 文件中且不写入 plist 或日志，切换目标仅重启 `tunnel-client`（[`README.md:244`](https://github.com/edynasty/codebridge/blob/main/README.md#L244)，[`README.md:314`](https://github.com/edynasty/codebridge/blob/main/README.md#L314)）。
+5. 诊断与插件打包（勿使用绑定维护者 App ID 的 `make plugin-v2`，`Makefile:96-100`，[`README.md:245-258`](https://github.com/edynasty/codebridge/blob/main/README.md#L245-L258)）：
 
 ```bash
 ~/Library/Application\ Support/CodeBridge/bin/codebridged tunnel doctor
@@ -181,9 +189,9 @@ go run ./tools/pluginpack \
 
 ### 6. 显式本地授权与常用 CLI / 验证命令
 
-- **本地授权与 macOS TCC**（[`README.md:250-260`](https://github.com/edynasty/codebridge/blob/main/README.md#L250-L260)）：在 `CodeBridge.app` 中按需启用 Files Access（或 CLI `codebridged files status|grant|revoke`）、Shell Access、Projects 与 Desktop Access。在 macOS 系统设置 **隐私与安全性** 中，仅向 `CodeBridge.app` 授予录屏（用于 `computer_observe`）、辅助功能与输入监控（用于 `computer_action` 与物理抢占），**切勿**将桌面 TCC 授予 `codebridged`。
-- **常用诊断 CLI**（[`README.md:262-272`](https://github.com/edynasty/codebridge/blob/main/README.md#L262-L272)，[`cmd/codebridged/main.go:33-98`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L33-L98)）：`codebridged version`、`ctl health`、`tunnel doctor`、`files status`、`msg list`、`msg subs`。
-- **开发验证与 V1 构建**（`Makefile:13-63`，[`README.md:276-295`](https://github.com/edynasty/codebridge/blob/main/README.md#L276-L295)，[`README.md:313`](https://github.com/edynasty/codebridge/blob/main/README.md#L313)）：
+- **本地授权与 macOS TCC**（[`README.md:260-270`](https://github.com/edynasty/codebridge/blob/main/README.md#L260-L270)）：在 `CodeBridge.app` 中按需启用 Files Access（或 CLI `codebridged files status|grant|revoke`）、Shell Access、Projects 与 Desktop Access。在 macOS 系统设置 **隐私与安全性** 中，仅向 `CodeBridge.app` 授予录屏（用于 `computer_observe`）、辅助功能与输入监控（用于 `computer_action` 与物理抢占），**切勿**将桌面 TCC 授予 `codebridged`。
+- **常用诊断 CLI**（[`README.md:272-282`](https://github.com/edynasty/codebridge/blob/main/README.md#L272-L282)，[`cmd/codebridged/main.go:34-99`](https://github.com/edynasty/codebridge/blob/main/cmd/codebridged/main.go#L34-L99)）：`codebridged version`、`ctl health`、`tunnel doctor`、`files status`、`msg list`、`msg subs`。
+- **开发验证与 V1 构建**（`Makefile:13-63`，[`README.md:286-305`](https://github.com/edynasty/codebridge/blob/main/README.md#L286-L305)，[`README.md:323`](https://github.com/edynasty/codebridge/blob/main/README.md#L323)）：
 
 ```bash
 make ci                                  # Go 格式、单测（清除宿主 fixture 环境变量）、vet、构建与 pluginpack 校验

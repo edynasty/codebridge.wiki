@@ -60,7 +60,7 @@ flowchart TD
 1. 清空 `desktop/macos/.build`，执行 `swift build -c "${CONFIGURATION}" --package-path "${PACKAGE_DIR}"` 并通过 `--show-bin-path` 定位产物目录（[`desktop/macos/Building/build-app.sh:134-136`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L134-L136)）。
 2. 重建 `CodeBridge.app/Contents/{MacOS,Resources}`，复制并赋权 `Contents/MacOS/CodeBridge` 与 `Contents/MacOS/codebridge-probe`（[`desktop/macos/Building/build-app.sh:138-145`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L138-L145)）。
 3. 若传入 `--daemon <path>`，则创建 `Contents/Resources/DaemonPayload/` 并拷入 `codebridged`（`chmod +x`），标记 `DAEMON_EMBEDDED="true"`。该文件仅作为外部 LaunchAgent 的安装源载荷，严禁在 `Contents/MacOS` 或 `Contents/Library` 下放置守护进程或启动作业（[`desktop/macos/Building/build-app.sh:147-154`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L147-L154)）。
-4. 拷贝 `CodeBridgeMac_CodeBridgeApp.bundle` 到 `Contents/Resources/`，并强制检查其内的 `en.lproj` 与 `zh-Hans.lproj` 存在后一并复制到顶层 `Contents/Resources/`（任一缺失直接退出码 `2`）（[`desktop/macos/Building/build-app.sh:155-166`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L155-L166)）。
+4. 拷贝 `CodeBridgeMac_CodeBridgeApp.bundle` 到 `Contents/Resources/`，并强制检查 `en.lproj` 与 `zh-Hans.lproj`（依次探测 `CodeBridgeMac_CodeBridgeApp.bundle/Contents/Resources/` 嵌套布局与 `CodeBridgeMac_CodeBridgeApp.bundle/` 扁平根目录）存在后一并复制到顶层 `Contents/Resources/`（任一缺失直接退出码 `2`）（[`desktop/macos/Building/build-app.sh:155-169`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L155-L169)）。
 
 ### 3.3 `--unsigned-dev` 与 `--embed-phase0-env` 验收构建差异
 
@@ -70,17 +70,17 @@ flowchart TD
 | `--embed-phase0-env`（签名验收） | `signed` | `false` | `true` | 写入封签调试标记供外部 LaunchAgent 验收；允许配对 `--display-name` 覆写 `CFBundleName` 并插入 `CFBundleDisplayName`（不改变路径、可执行文件名与签名 ID） |
 | `--unsigned-dev`（开发组装） | `unsigned-dev` | `true` | `false`（或 `true`） | 强制清空 `TEAM_ID=""`，不执行 `codesign`（不伪造 ad-hoc 签名），写入 `Contents/Resources/UNSIGNED-DEV-BUILD.txt` 声明不可作为 TCC / LaunchAgent / 受保护目录授权证据 |
 
-以上逻辑通过 `sed` 渲染 `Info.plist.in`、调用 `plutil` 写入 `CFBundleName`/`CFBundleDisplayName`/`CodeBridgePhase0Debug`，并在存在 `desktop/macos/Building/AppIcon.icns` 时拷贝图标并写入 `CFBundleIconFile`/`CFBundleIconName`（均为 `AppIcon`），最后以 `plutil -lint` 校验 plist 语法（[`desktop/macos/Building/build-app.sh:168-209`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L168-L209)）。
+以上逻辑通过 `sed` 渲染 `Info.plist.in`、调用 `plutil` 写入 `CFBundleName`/`CFBundleDisplayName`/`CodeBridgePhase0Debug`，并在存在 `desktop/macos/Building/AppIcon.icns` 时拷贝图标并写入 `CFBundleIconFile`/`CFBundleIconName`（均为 `AppIcon`），最后以 `plutil -lint` 校验 plist 语法（[`desktop/macos/Building/build-app.sh:171-212`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L171-L212)）。
 
 ### 3.4 嵌套优先封签与签名树复验
 
-签名模式下严格遵循**由内向外（nested first）**的顺序，以 `codesign --force --options runtime --timestamp`（启用 Hardened Runtime 与安全时间戳）封签三类目标（[`desktop/macos/Building/build-app.sh:211-224`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L211-L224)）：
+签名模式下严格遵循**由内向外（nested first）**的顺序，以 `codesign --force --options runtime --timestamp`（启用 Hardened Runtime 与安全时间戳）封签三类目标（[`desktop/macos/Building/build-app.sh:214-227`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L214-L227)）：
 
 1. `Contents/MacOS/codebridge-probe` → `--identifier "com.codebridge.probe"`
 2. `Contents/Resources/DaemonPayload/codebridged`（仅当 `DAEMON_EMBEDDED == "true"`）→ `--identifier "com.codebridge.daemon"`
 3. 外层 `CodeBridge.app` → `--identifier "${BUNDLE_ID}"`（即 `com.codebridge.app`）
 
-封签后对上述三项依次运行 `codesign -dv --verbose=4` 与 `codesign -d -r-`；在签名模式下逐项执行 `codesign --verify --deep --strict --verbose=4 --test-requirement '=anchor apple generic and identifier "<expected_id>" and certificate leaf[subject.OU] = "<TEAM_ID>"'`，并对非目录二进制输出 `shasum -a 256`（[`desktop/macos/Building/build-app.sh:226-261`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L226-L261)）。
+封签后对上述三项依次运行 `codesign -dv --verbose=4` 与 `codesign -d -r-`（`--unsigned-dev` 模式下以 `|| [[ "${UNSIGNED_DEV}" -eq 1 ]]` 放行非零退出）；在签名模式下逐项执行 `codesign --verify --deep --strict --verbose=4 --test-requirement '=anchor apple generic and identifier "<expected_id>" and certificate leaf[subject.OU] = "<TEAM_ID>"'`，并对非目录二进制输出 `shasum -a 256`（[`desktop/macos/Building/build-app.sh:229-264`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L229-L264)）。
 
 ## Info.plist 权限模板与图标生成机制
 
@@ -124,6 +124,6 @@ flowchart TD
 
 ## 常见误区与约束
 
-- **禁止用 `--unsigned-dev` 作为 TCC/LaunchAgent 证据**：`build-app.sh` 明确禁止为开发构建执行 ad-hoc 签名，并写入 `UNSIGNED-DEV-BUILD.txt` 与 `CodeBridgeUnsignedDevBuild=true` 供后续验收脚本阻断误用（[`desktop/macos/Building/build-app.sh:168-183`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L168-L183)、[`desktop/macos/Building/build-app.sh:254-261`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L254-L261)）。
-- **签名标识与 Team ID 硬耦合**：签名模式要求外层应用 ID 恒为 `com.codebridge.app`、内嵌探针为 `com.codebridge.probe`、内嵌守护进程载荷为 `com.codebridge.daemon`，且三者证书 `leaf[subject.OU]` 必须与同一 `TeamIdentifier` 一致（[`desktop/macos/Building/build-app.sh:106-128`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L106-L128)、[`desktop/macos/Building/build-app.sh:216-243`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L216-L243)）。
+- **禁止用 `--unsigned-dev` 作为 TCC/LaunchAgent 证据**：`build-app.sh` 明确禁止为开发构建执行 ad-hoc 签名，并写入 `UNSIGNED-DEV-BUILD.txt` 与 `CodeBridgeUnsignedDevBuild=true` 供后续验收脚本阻断误用（[`desktop/macos/Building/build-app.sh:171-186`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L171-L186)、[`desktop/macos/Building/build-app.sh:257-264`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L257-L264)）。
+- **签名标识与 Team ID 硬耦合**：签名模式要求外层应用 ID 恒为 `com.codebridge.app`、内嵌探针为 `com.codebridge.probe`、内嵌守护进程载荷为 `com.codebridge.daemon`，且三者证书 `leaf[subject.OU]` 必须与同一 `TeamIdentifier` 一致（[`desktop/macos/Building/build-app.sh:106-128`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L106-L128)、[`desktop/macos/Building/build-app.sh:219-246`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L219-L246)）。
 - **清理脚本需正式应用与守护进程同时在线**：`cleanup-stale-apps.sh --apply` 在隔离前后均依赖 `verify_formal_app` 检查正式应用进程与 `codebridged ctl health` 的 `tunnel.state == "running"`，离线状态下会拒绝清理或触发自动回滚（[`desktop/macos/Building/cleanup-stale-apps.sh:47-68`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/cleanup-stale-apps.sh#L47-L68)、[`desktop/macos/Building/cleanup-stale-apps.sh:113-119`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/cleanup-stale-apps.sh#L113-L119)）。
