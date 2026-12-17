@@ -23,7 +23,7 @@ flowchart TD
     Req["MCP CallToolRequest"] --> Gate["withNativeFileBatchGate"]
     Gate --> Lock["nativeFiles.mu.RLock (apply_edits 额外加 writeMu.Lock)"]
     Lock --> AuditReq["record(request) 失败即 unavailable"]
-    AuditReq --> Grant["校验 nativeFileClass / resolvePrincipal / liveGrant"]
+    AuditReq --> Grant["校验 nativeFileClass / resolvePrincipal / effectiveLiveGrant"]
     Grant --> Dispatch{"工具分派"}
     Dispatch --> RB["callReadBatch -> readFullNativeFileMasked"]
     Dispatch --> QO["callQuickOutline -> buildFileOutline"]
@@ -36,7 +36,7 @@ flowchart TD
     Verify & RC --> Resp
 ```
 
-`withNativeFileBatchGate` 对非只读操作（即 `apply_edits`）额外获取 `g.writeMu.Lock()` 串行化写入，并通过 `d.resolvePrincipal(ctx, class)` 解析请求主体（`CallerRemoteAI` 优先采用请求上下文中的显式 `CallerPrincipal`，否则回退至 `d.nativeFilePrincipal(CallerRemoteAI)`；`CallerLocalMCP` 委托 `d.nativeFilePrincipal(CallerLocalMCP)`；其余类别返回 `invalid_caller_class`）（[`internal/daemon/principal.go:101-119`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/principal.go#L101-L119)）；请求前后分别记录 `request` 与 `completed`/`failed` 审计事件，末尾审计使用 `context.WithoutCancel(ctx)`，若文件已提交但最终审计写入失败则返回 `commit_uncertain`（`file_committed_audit_failed`）（[`internal/daemon/fasttools.go:168-240`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/fasttools.go#L168-L240)）。所有批量工具统一通过 `fastToolResult` 与 `fastErrorResult` 同时返回 JSON `StructuredContent` 和文本 `TextContent`（[`internal/daemon/fasttools.go:16-64`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/fasttools.go#L16-L64)）。
+`withNativeFileBatchGate` 对非只读操作（即 `apply_edits`）额外获取 `g.writeMu.Lock()` 串行化写入，并通过 `d.resolvePrincipal(ctx, class)` 解析请求主体（`CallerRemoteAI` 优先采用请求上下文中的显式 `CallerPrincipal`，否则回退至 `d.nativeFilePrincipal(CallerRemoteAI)`；`CallerLocalMCP` 委托 `d.nativeFilePrincipal(CallerLocalMCP)`；其余类别返回 `invalid_caller_class`）（[`internal/daemon/principal.go:112-130`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/principal.go#L112-L130)），随后调用 `g.effectiveLiveGrant(class, principalID)` 获取有效授权（出错返回 `trust_store_unavailable`，缺失时记录 `denied` 并返回 `native_files_grant_required`）；请求前后分别记录 `request` 与 `completed`/`failed` 审计事件，末尾审计使用 `context.WithoutCancel(ctx)`，若文件已提交但最终审计写入失败则返回 `commit_uncertain`（`file_committed_audit_failed`）（[`internal/daemon/fasttools.go:168-240`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/fasttools.go#L168-L240)）。所有批量工具统一通过 `fastToolResult` 与 `fastErrorResult` 同时返回 JSON `StructuredContent` 和文本 `TextContent`（[`internal/daemon/fasttools.go:16-64`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/fasttools.go#L16-L64)）。
 
 ## 公共基础设施：路径、预算、噪声过滤、脱敏与 read_batch
 
