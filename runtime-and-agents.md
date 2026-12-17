@@ -1,6 +1,6 @@
 # 运行时存储与代理执行引擎
 
-> 覆盖 CodeBridge V2 基于 SQLite 的持久化 Runtime Store（Schema v1–v14 迁移、主体绑定授权与审批状态机、事件日志与只读投影）、runengine 跨平台子进程调度与孤儿回收，以及 agentport/agentprovider/agentops 对本地编码代理会话、上下文索引和能力契约的抽象与编排；在修改持久化表结构、Run 状态流转、权限治理或 CLI 代理适配前应先阅读本条目。
+> 覆盖 CodeBridge V2 基于 SQLite 的持久化 Runtime Store（Schema v1–v15 迁移、主体绑定授权与审批状态机、事件日志与只读投影）、runengine 跨平台子进程调度与孤儿回收，以及 agentport/agentprovider/agentops 对本地编码代理会话、上下文索引和能力契约的抽象与编排；在修改持久化表结构、Run 状态流转、权限治理或 CLI 代理适配前应先阅读本条目。
 
 ## 职责与架构概览
 
@@ -21,28 +21,28 @@ flowchart LR
   Adapter -->|"CLI Subprocess"| CLI["OMP / Codex / OpenCode"]
   Adapter -->|"History Reuse"| SessionAdp["agentops.HarnessSessionAdapter"]
   AgentOps["agentops.RunManager + symbolIndex"] -->|"Local V1 Runs & Index"| CLI
-  Store --- Schema["schema/store v1-v14"]
+  Store --- Schema["schema/store v1-v15"]
   Port --- Caps["schema/capabilities/v1"]
 ```
 
-## SQLite Runtime Store、v1–v14 迁移与故障恢复
+## SQLite Runtime Store、v1–v15 迁移与故障恢复
 
 ### 存储连接与事务模型
 
-`runtime.Store` 以单连接池（`SetMaxOpenConns(1)`、`SetMaxIdleConns(1)`）封装 `modernc.org/sqlite`，目录权限强制 `0o700`、数据库文件权限 `0o600`，关闭时执行 `PRAGMA wal_checkpoint(TRUNCATE)`（[`internal/runtime/store.go:26-103`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L26-L103)）。`sqliteFileURI` 负责构造 SQLite `file:` URI（经 `filepath.ToSlash` 规范化路径分隔符，并在 `len(p) >= 2 && p[1] == ':'` 时补足前导 `/` 以兼容带盘符路径），`dsn` 基于该函数强制启用 `_txlock=immediate`、`busy_timeout(5000)`、`foreign_keys(1)`、`journal_mode(WAL)`、`journal_size_limit(8388608)` 与 `synchronous(FULL)`，确保所有写事务按 `BEGIN IMMEDIATE` 串行化并在确认前落盘（[`internal/runtime/store.go:214-236`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L214-L236)）。
+`runtime.Store` 以单连接池（`SetMaxOpenConns(1)`、`SetMaxIdleConns(1)`）封装 `modernc.org/sqlite`，目录权限强制 `0o700`、数据库文件权限 `0o600`，关闭时执行 `PRAGMA wal_checkpoint(TRUNCATE)`（[`internal/runtime/store.go:26-103`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L26-L103)）。`sqliteFileURI` 负责构造 SQLite `file:` URI（经 `filepath.ToSlash` 规范化路径分隔符，并在 `len(p) >= 2 && p[1] == ':'` 时补足前导 `/` 以兼容带盘符路径），`dsn` 基于该函数强制启用 `_txlock=immediate`、`busy_timeout(5000)`、`foreign_keys(1)`、`journal_mode(WAL)`、`journal_size_limit(8388608)` 与 `synchronous(FULL)`，确保所有写事务按 `BEGIN IMMEDIATE` 串行化并在确认前落盘（[`internal/runtime/store.go:218-240`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L218-L240)）。
 
-所有写入必须经由 `Store.Update` / `UpdateContext` 进入单一事务，使状态变更与 `Tx.AppendEvent` 原子提交；`SetSessionCloseHandler` 注册的进程级资源清理回调仅在提交成功后于事务外执行，清理失败返回 `ErrPostCommitCleanup`（提示调用方状态已提交而非回滚，可安全重试）（[`internal/runtime/store.go:133-195`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L133-L195)）。
+所有写入必须经由 `Store.Update` / `UpdateContext` 进入单一事务，使状态变更与 `Tx.AppendEvent` 原子提交；`SetSessionCloseHandler` 注册的进程级资源清理回调仅在提交成功后于事务外执行，清理失败返回 `ErrPostCommitCleanup`（提示调用方状态已提交而非回滚，可安全重试）（[`internal/runtime/store.go:133-199`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L133-L199)）。
 
-### Schema v1–v14 增量迁移与故障恢复
+### Schema v1–v15 增量迁移与故障恢复
 
-当前 `SchemaVersion = 14`，通过 `schema_version` 账本表记录已应用版本，采用只进不退的单向迁移策略：打开库时若账本版本高于当前二进制，直接返回 `ErrSchemaNewer` 拒绝写入（[`internal/runtime/store.go:26-103`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L26-L103)、[`internal/runtime/migrate.go:32-79`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L32-L79)）。
+当前 `SchemaVersion = 15`，通过 `schema_version` 账本表记录已应用版本，采用只进不退的单向迁移策略：打开库时若账本版本高于当前二进制，直接返回 `ErrSchemaNewer` 拒绝写入（[`internal/runtime/store.go:26-103`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L26-L103)、[`internal/runtime/migrate.go:35-83`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L35-L83)）。
 
-每次升级前，`prepare` 若检测到已有用户表，先通过 `Store.backup` 以 `O_CREATE|O_EXCL`（`0o600`，防符号链接劫持）预留快照文件并执行 SQLite 原生 `VACUUM INTO` 生成一致性备份；随后 `migrate` 在单一事务内加锁重读 `readVersion(tx)`，经 `pendingMigrations` 校验从当前版本到 v14 的连续路径后依次应用并写入账本，任一步失败即整事务回滚（[`internal/runtime/store.go:133-195`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L133-L195)、[`internal/runtime/migrate.go:413-481`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L413-L481)）。各阶段增量如下：
+每次升级前，`prepare` 若检测到已有用户表，先通过 `Store.backup` 以 `O_CREATE|O_EXCL`（`0o600`，防符号链接劫持）预留快照文件并执行 SQLite 原生 `VACUUM INTO` 生成一致性备份；随后 `migrate` 在单一事务内加锁重读 `readVersion(tx)`，经 `pendingMigrations` 校验从当前版本到 v15 的连续路径后依次应用并写入账本，任一步失败即整事务回滚；迁移成功后，`prepare` 尽力调用 `pruneMigrationBackups(defaultMigrationBackupKeep)`（默认保留 `2` 份，忽略返回错误；`keep < 1`、空路径或 `:memory:` 直接返回），仅扫描同目录下匹配 `<base>.backup-v` 前缀的常规文件（跳过目录与符号链接），按时间戳、版本、修改时间与文件名倒序保留最新快照并删除其余文件（[`internal/runtime/store.go:133-199`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L133-L199)、[`internal/runtime/migrate.go:425-567`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L425-L567)）。各阶段增量如下：
 
-- **v1–v3**：基础运行时表（v1）、Computer 安全读模型与 `human_hold`（v2）、`events.channel` 与 `browser_sessions`（v3）（[`internal/runtime/migrate.go:32-79`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L32-L79)）。
-- **v4（Browser Fail-Closed 切换）**：DDL 重建 `browser_sessions` 并新增 `browser_profiles` 与 `policy_meta` 后，Go 迁移代码将所有非终态 `starting`/`active` 浏览器会话标记为 `failed`（`reason = 'daemon_restart'`），把可识别的 `bws_`+24 位十六进制遗留目录转为 `deleting` 临时 profile（未知路径置 `legacy_profile_quarantined` 而不递归删除），吊销空或 `*` 选择器的 `browser.%` 授权，并将待决浏览器审批过期且补写 `policy.approval.expired` 日志（[`internal/runtime/migrate.go:101-170`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L101-L170)）。
-- **v5–v10**：v5 引入凭证元数据表并在 `store_meta` 中通过 `crypto/rand` 一次性写入 128-bit 十六进制 `install_id` 隔离 Keychain 命名空间；v6 扩展有界 Run 输入/输出、幂等键与本地 `run_raw_records`；v7/v8/v10 分别新增 Native Files、Shell 与 Computer 持久化授权表；v9 增加可逆项目归档状态（[`internal/runtime/migrate.go:297-345`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L297-L345)）。
-- **v11–v14**：v11 增加主体绑定 Session、无人值守策略与项目级 Shell 授权元数据；v12 新增 `mcp_tool_calls` 审计账本；v13 为其补充原始字节数与 `EstimateTextTokens` 估算并回填历史行；v14 新增 MCP Events Webhook 订阅表与 Dot/子代理双向消息账本（[`internal/runtime/migrate.go:217-287`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L217-L287)）。
+- **v1–v3**：基础运行时表（v1）、Computer 安全读模型与 `human_hold`（v2）、`events.channel` 与 `browser_sessions`（v3）（[`internal/runtime/migrate.go:35-83`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L35-L83)）。
+- **v4（Browser Fail-Closed 切换）**：DDL 重建 `browser_sessions` 并新增 `browser_profiles` 与 `policy_meta` 后，Go 迁移代码将所有非终态 `starting`/`active` 浏览器会话标记为 `failed`（`reason = 'daemon_restart'`），把可识别的 `bws_`+24 位十六进制遗留目录转为 `deleting` 临时 profile（未知路径置 `legacy_profile_quarantined` 而不递归删除），吊销空或 `*` 选择器的 `browser.%` 授权，并将待决浏览器审批过期且补写 `policy.approval.expired` 日志（[`internal/runtime/migrate.go:103-174`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L103-L174)）。
+- **v5–v10**：v5 引入凭证元数据表并在 `store_meta` 中通过 `crypto/rand` 一次性写入 128-bit 十六进制 `install_id` 隔离 Keychain 命名空间；v6 扩展有界 Run 输入/输出、幂等键与本地 `run_raw_records`；v7/v8/v10 分别新增 Native Files、Shell 与 Computer 持久化授权表；v9 增加可逆项目归档状态（[`internal/runtime/migrate.go:309-357`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L309-L357)）。
+- **v11–v15**：v11 增加主体绑定 Session、无人值守策略与项目级 Shell 授权元数据；v12 新增 `mcp_tool_calls` 审计账本；v13 为其补充原始字节数与 `EstimateTextTokens` 估算并回填历史行；v14 新增 MCP Events Webhook 订阅表与 Dot/子代理双向消息账本；v15 为 `mcp_tool_calls` 增加 `principal_id` 列（默认空串、字节长度上限 300）与 `idx_mcp_tool_calls_principal` 索引，供本地/远端 Activity 视图按主体归属与过滤工具调用（[`internal/runtime/migrate.go:221-299`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L221-L299)、[`schema/store/v15/schema.sql:1-4`](https://github.com/edynasty/codebridge/blob/main/schema/store/v15/schema.sql#L1-L4)）。
 
 ## 主体绑定权限授予与审批状态机
 
@@ -96,7 +96,7 @@ flowchart LR
 
 ## 扩展点与注意事项
 
-- **新增 Schema 版本**：禁止修改已发布的 `schema/store/v1`–`v14` DDL；必须在 `internal/runtime/migrate.go` 追加新版本步骤、同步递增 `SchemaVersion`，并对无法仅用 DDL 表达的数据切换提供幂等事务逻辑（[`internal/runtime/store.go:26-103`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L26-L103)、[`internal/runtime/migrate.go:32-79`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L32-L79)）。
-- **状态与日志一致性**：不要绕过 `Store.Update` 直接操作 `s.db`；任何需要审计或驱动投影的状态变化必须与 `Tx.AppendEvent` 落在同一事务内，避免 `CompletionEvents` 或审批读模型与事件日志漂移（[`internal/runtime/store.go:133-195`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L133-L195)、[`internal/runtime/completion.go:92-171`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/completion.go#L92-L171)）。
+- **新增 Schema 版本**：禁止修改已发布的 `schema/store/v1`–`v15` DDL；必须在 `internal/runtime/migrate.go` 追加新版本步骤、同步递增 `SchemaVersion`，并对无法仅用 DDL 表达的数据切换提供幂等事务逻辑（[`internal/runtime/store.go:26-103`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L26-L103)、[`internal/runtime/migrate.go:35-83`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/migrate.go#L35-L83)）。
+- **状态与日志一致性**：不要绕过 `Store.Update` 直接操作 `s.db`；任何需要审计或驱动投影的状态变化必须与 `Tx.AppendEvent` 落在同一事务内，避免 `CompletionEvents` 或审批读模型与事件日志漂移（[`internal/runtime/store.go:133-199`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/store.go#L133-L199)、[`internal/runtime/completion.go:92-171`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/completion.go#L92-L171)）。
 - **敏感边界隔离**：`NativeID`、`Locator`、`Event.Raw` 与隐藏推理内容（`thinking`/`reasoning`/`hidden_thinking`）均属于本机边界，禁止暴露给远端客户端或写入公开日志载荷；新增 Provider 环境变量覆盖必须经过 `sanitizedEnvironment` 后置过滤（[`internal/runtime/nativehistory.go:12-58`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/nativehistory.go#L12-L58)、[`internal/runtime/inspector.go:121-182`](https://github.com/edynasty/codebridge/blob/main/internal/runtime/inspector.go#L121-L182)、[`internal/agentprovider/provider.go:178-257`](https://github.com/edynasty/codebridge/blob/main/internal/agentprovider/provider.go#L178-L257)）。
 - **新增 Provider 适配**：须实现 `agentport.Provider` 并保持 `Describe().Capabilities` 与实际接口（如 `History`/`Reattacher`）及 `schema/capabilities/v1/provider.schema.json` 一致；子进程必须以独立进程组（`GroupID == PID`）启动并准确返回 `ProcessIdentity`，否则 `runengine` 重启恢复将触发 Fail-Closed 拒绝启动（[`internal/runengine/manager.go:107-183`](https://github.com/edynasty/codebridge/blob/main/internal/runengine/manager.go#L107-L183)、[`internal/runengine/process_unix.go:16-63`](https://github.com/edynasty/codebridge/blob/main/internal/runengine/process_unix.go#L16-L63)）。
