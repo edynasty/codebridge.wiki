@@ -50,6 +50,13 @@ V2 源包由 5 个核心 JSON 清单构成，协同声明便携 Agent Plugins �
 - **非桌面独占策略**：两份 `plugin.json` 均不设置 `requires_local_executor: true`，声明能力为 `["Read", "Write", "Execute"]`、`logo: "./assets/logo.png"`、`brandColor: "#4d58c4"` 及 3 条 `defaultPrompt`；客户端界面对实时预览或 Computer UI 的支持差异不得视为全插件 desktop-only 限制（[`deploy/agent-plugin-v2/README.md:1-19`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/README.md#L1-L19)、[`deploy/agent-plugin-v2/plugin.json:1-45`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/plugin.json#L1-L45)、[`deploy/agent-plugin-v2/scripts/verify-plugin.sh:42-102`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/scripts/verify-plugin.sh#L42-L102)）。
 - **线上发布边界**：Plugin Creator 仅可更新 Skills 与支持文档，不能修改既有 App binding、MCP transport 或 presentation；本地全量 ZIP 与线上增量 overlay 的历史 presentation / app binding 并不完全一致，不可盲目互覆；ChatGPT "管理"按钮由客户端/账户权限/安装界面决定，`plugin.json` 无控制开关（[`deploy/agent-plugin-v2/README.md:1-19`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/README.md#L1-L19)、[`deploy/agent-plugin-v2/README.md:49-75`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/README.md#L49-L75)）。
 
+## Go 内嵌包与品牌图标资产
+
+除离线构建脚本外，`deploy/agent-plugin-v2/` 还提供 Go `embed` 包与静态图标资产，供运行时直接组装分发包：
+
+- **运行时内嵌包（`package pluginv2`）**：[`deploy/agent-plugin-v2/embed.go:1-10`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/embed.go#L1-L10) 导出 `var FS embed.FS`，供 `codebridged` 与桌面应用在运行时离线组装 ChatGPT/Codex 插件包与 Gemini/Muse Skills 归档。其嵌入指令为 `//go:embed all:skills assets/logo.png plugin.json mcp.json .mcp.json .app.json .codex-plugin/plugin.json README.md scripts/verify-plugin.sh`，覆盖该目录下除 `embed.go` 自身外的全部 22 个文件（`skills` 使用 `all:` 前缀；根目录点文件/点目录 `.mcp.json`、`.app.json` 与 `.codex-plugin/plugin.json` 在指令中显式列出）。
+- **插件图标资产**：[assets/logo.png](deploy/agent-plugin-v2/assets/logo.png) 为 512×512、8-bit RGBA、非隔行 PNG（325,954 字节），两份插件清单均通过 `"logo": "./assets/logo.png"` 引用它（[`deploy/agent-plugin-v2/plugin.json:1-45`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/plugin.json#L1-L45)、[`deploy/agent-plugin-v2/.codex-plugin/plugin.json:1-48`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/.codex-plugin/plugin.json#L1-L48)）。
+
 ## 七大 V2 技能包与接口元数据
 
 `skills/` 下必须精确包含以下 7 个目录，每个技能均配套 YAML frontmatter 的 `SKILL.md` 及 3 行接口元数据文件 `agents/openai.yaml`（含 `interface.display_name` 与 `interface.short_description`）（[`deploy/agent-plugin-v2/scripts/verify-plugin.sh:42-102`](https://github.com/edynasty/codebridge/blob/main/deploy/agent-plugin-v2/scripts/verify-plugin.sh#L42-L102)）：
