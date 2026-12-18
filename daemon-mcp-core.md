@@ -4,7 +4,7 @@
 
 ## 职责与架构总览
 
-`codebridged` 是 CodeBridge V2 的每用户守护进程权威，集中承载 MCP 流量入口、Host IPC 服务端（对接 `modules/codebridgeapp`）、OpenAI `tunnel-client` 子进程托管、运行时存储恢复（对接 `modules/runtime`）及各类受控原生能力代理。默认未启用嵌入式 Hub 时守护进程不监听 TCP 端口（`tcp_listeners` 为 `0`），全部核心本地与远端入口均收敛于 `0700` 运行目录下的 Unix Socket；启用嵌入式 MCP Hub（对接 `modules/mcphub`）后则额外启动一个 TCP HTTP 监听（`tcp_listeners` 为 `1`），并通过 `MCPSocket` 回连本地 MCP Ingress（[`internal/daemon/daemon.go:293-498`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/daemon.go#L293-L498)、[`internal/daemon/ingress.go:163-195`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L163-L195)、[`internal/daemon/embeddedhub.go:375-685`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/embeddedhub.go#L375-L685)）。
+`codebridged` 是 CodeBridge V2 的每用户守护进程权威，集中承载 MCP 流量入口、Host IPC 服务端（对接 `modules/codebridgeapp`）、OpenAI `tunnel-client` 子进程托管、运行时存储恢复（对接 `modules/runtime`）及各类受控原生能力代理。默认未启用嵌入式 Hub 时守护进程不监听 TCP 端口（`tcp_listeners` 为 `0`），全部核心本地与远端入口均收敛于 `0700` 运行目录下的 Unix Socket；启用嵌入式 MCP Hub（对接 `modules/mcphub`）后则额外启动一个 TCP HTTP 监听（`tcp_listeners` 为 `1`），并通过 `MCPSocket` 回连本地 MCP Ingress（[`internal/daemon/daemon.go:293-498`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/daemon.go#L293-L498)、[`internal/daemon/ingress.go:188-220`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L188-L220)、[`internal/daemon/embeddedhub.go:375-685`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/embeddedhub.go#L375-L685)）。
 
 ```mermaid
 flowchart LR
@@ -68,13 +68,15 @@ flowchart LR
 
 ### Unix Socket 入口与双 CallerClass 隔离
 
-`startMCPIngress` 使用 `hostipc.ListenUnix` 监听 MCP Unix Socket，并在 `http.Server.ConnContext` 中读取操作系统级 `hostipc.PeerCredentials` 注入请求上下文（[`internal/daemon/ingress.go:163-195`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L163-L195)）。
+`startMCPIngress` 使用 `hostipc.ListenUnix` 监听 MCP Unix Socket，并在 `http.Server.ConnContext` 中读取操作系统级 `hostipc.PeerCredentials` 注入请求上下文（[`internal/daemon/ingress.go:188-220`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L188-L220)）。
 
-`ingressHandler` 仅在 `/mcp` 路径暴露无状态 Streamable HTTP MCP 服务（`Stateless: true`，请求体上限 4 MiB），外层包裹 `handleMCPEventsIngress` 与 `ingressAuth`；非 `/mcp` 路径（包括 OAuth 发现探测）在完成鉴权后返回 `404`，避免伪造 OAuth 元数据（[`internal/daemon/ingress.go:52-69`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L52-L69)）。`ingressAuth` 依次校验（[`internal/daemon/ingress.go:82-142`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L82-L142)）：
+`ingressHandler` 仅在 `/mcp` 路径暴露无状态 Streamable HTTP MCP 服务（`Stateless: true`，请求体上限 4 MiB），外层包裹 `handleMCPEventsIngress` 与 `ingressAuth`；非 `/mcp` 路径（包括 OAuth 发现探测）在完成鉴权后返回 `404`，避免伪造 OAuth 元数据（[`internal/daemon/ingress.go:24-91`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L24-L91)）。`ingressAuth` 依次校验（[`internal/daemon/ingress.go:104-167`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L104-L167)）：
 
 1. `Host` 头仅允许 `localhost`、`127.0.0.1`、`::1`（防御 DNS Rebinding）；
 2. 连接对端 UID 必须等于守护进程自身 UID；
 3. 未携带 `Authorization` 头时归类为 `CallerLocalMCP`（`local_mcp`）。若携带 `Authorization`，须为非空的 `Bearer <secret>` 并以 `subtle.ConstantTimeCompare` 依次比对三类每次启动生成的随机令牌（否则返回 `401`）：匹配 `d.token` 归类为 `CallerRemoteAI`（`remote_ai`）；匹配 `d.embeddedHubToken` 须经 `validHubID(d.LocalHubID())` 校验（否则返回 `401`）并注入 `CallerPrincipal{ID: "hub:embedded:" + localID, Universal: true}`；匹配 `d.splitHubToken` 须经 `validHubID(d.RemoteHubID())` 校验（否则返回 `401`）并注入 `CallerPrincipal{ID: "hub:" + remoteID, Universal: true}`。`resolvePrincipal` 在 `CallerRemoteAI` 下优先采用上下文绑定的 `CallerPrincipal`，否则回退到 `nativeFilePrincipal`（[`internal/daemon/principal.go:52-130`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/principal.go#L52-L130)）。
+
+鉴权通过后，无论是否携带 `Authorization`，只要请求头 `mcphub.HeaderClientName` 经 `mcphub.SanitizeClientName` 清洗后非空，`ingressAuth` 即调用 `withCallerClientName` 将其写入 `callerClientNameKey` 上下文键（供 `callerClientNameFromContext` 读取，作为 Embedded/Split Hub 经本地已鉴权 Unix Socket 转发的下游 MCP 客户端显示名审计/展示元数据，不参与鉴权）（[`internal/daemon/ingress.go:24-91`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L24-L91)、[`internal/daemon/ingress.go:104-167`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/ingress.go#L104-L167)）。
 
 `Daemon` 在进程生命周期内缓存两个长驻 `*mcp.Server` 实例（`remote_ai` 与 `local_mcp`），并统一挂载 `mcpToolAuditMiddleware`；其中 `NativeFilesOnly` 模式仅注册 `health` 与原生文件工具，审批类与 opt-in Widget 工具仅向 `CallerRemoteAI` 暴露，不向 `local_mcp` 开放（[`internal/daemon/mcpserver.go:178-223`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/mcpserver.go#L178-L223)）。
 
