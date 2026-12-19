@@ -155,14 +155,14 @@ bash desktop/macos/Building/check-signing-identity.sh
 
 ```bash
 REV="$(git rev-parse --short HEAD)"
-make build-daemon VERSION="0.4.0-${REV}"
+make build-daemon VERSION="0.4.1-${REV}"
 bash desktop/macos/Building/build-app.sh \
-  --version 0.4.0 \
+  --version 0.4.1 \
   --build-number "${REV}" \
   --daemon bin/codebridged
 ```
 
-- 示例版本号 `0.4.0` 与一键安装指引一致（[`README.md:74-76`](https://github.com/edynasty/codebridge/blob/main/README.md#L74-L76)）；`make build-daemon` 以 `CGO_ENABLED=1` 编译 `codebridged`（`Makefile:1-69`）。
+- 示例版本号 `0.4.1` 与一键安装指引一致（[`README.md:74-76`](https://github.com/edynasty/codebridge/blob/main/README.md#L74-L76)）；`make build-daemon` 以 `CGO_ENABLED=1` 编译 `codebridged`（`Makefile:69-73`）。
 - `build-app.sh` 自动探测或通过 `--sign-identity` / `--team-id`（或环境变量 `CODEBRIDGE_SIGNING_IDENTITY` / `CODEBRIDGE_TEAM_ID`）验证真实苹果证书与 Team ID，执行 `swift build -c release`，将 `codebridged` 嵌入包内 `Contents/Resources/DaemonPayload/codebridged`，打包 `en.lproj` / `zh-Hans.lproj`，并按嵌套优先顺序以 `--options runtime --timestamp` 签名 `com.codebridge.probe`、`com.codebridge.daemon`、`com.codebridge.app`，最后执行 `codesign --verify --deep --strict`（[`desktop/macos/Building/build-app.sh:134-169`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L134-L169)，[`desktop/macos/Building/build-app.sh:214-249`](https://github.com/edynasty/codebridge/blob/main/desktop/macos/Building/build-app.sh#L214-L249)）。
 
 ### 3. 安装应用与外部 LaunchAgent 服务
