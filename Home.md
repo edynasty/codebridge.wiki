@@ -295,3 +295,5 @@ make verify-plugin-v2                    # 运行 tools/pluginpack 测试与 dep
   - [[RunEngine 跨平台进程调度与恢复|runtime-and-agents--runengine-process-lifecycle]] — 剖析 internal/runengine 如何衔接 runtime.Store 与 agentport.Provider 实现守护进程托管的持久化 Run 准入校验、并发限流、超时截止控制、PrepareExecution 执行前授权挂载、Redact 脱敏、跨平台 ProcessControl 进程组身份校验，以及守护进程重启后的 D10 孤儿进程清理与故障恢复机制；在修改 Run 状态流转、子进程回收、取消语义或恢复不变量前应先阅读本条目。
   - [[Runtime Store 与 Schema 迁移|runtime-and-agents--runtime-store-and-migrations]] — 描述 CodeBridge V2 基于单连接 SQLite WAL 与 BEGIN IMMEDIATE 串行事务的 Runtime Store 核心架构、领域实体与项目/会话持久化约束、Schema v1–v15 单向前进增量迁移与高版本拒绝保护，以及 V1 历史数据只读导入与 WAL/高频事件裁剪维护机制；在修改持久化表结构、事务边界、迁移步骤或审计留存策略前应先阅读本条目。
 - **[[冒烟验证、性能基准与专项实验|testing-and-verification]]** — 梳理 CodeBridge 的本地与 CI 质量门禁（fmt、非缓存测试、CGO 竞态、Swift 测试、govulncheck、staticcheck、Gitleaks 与跨平台构建），以及统一守护进程、Provider/浏览器基准与安全、V2 存储、P27 外部资格校验和两项严格隔离的专项实验探针的使用方式与安全边界。变更验证流水线、新增冒烟夹具或调整安全隔离策略前请先阅读。
+- **modules**
+  - [[cmd|modules--cmd]] — 汇聚 CodeBridge 的全部可执行程序入口：V1 远程设备代理客户端（client）、中心服务端（manager）、V2 本机守护进程与多功能 CLI（codebridged）、独立多机 Hub（hub）、运维自检（doctor）以及隔离验收与冒烟测试工具（run-smoke、store-smoke、unified-smoke、p27qualification）。修改命令行参数、环境变量优先级、启动装配或进程级隔离边界时需查阅本模块。

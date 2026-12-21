@@ -41,3 +41,5 @@
   - [[RunEngine 跨平台进程调度与恢复|runtime-and-agents--runengine-process-lifecycle]]
   - [[Runtime Store 与 Schema 迁移|runtime-and-agents--runtime-store-and-migrations]]
 - [[冒烟验证、性能基准与专项实验|testing-and-verification]]
+- **modules**
+  - [[cmd|modules--cmd]]

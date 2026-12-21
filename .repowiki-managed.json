@@ -33,6 +33,7 @@
   "macos-desktop-app--macos-app-workbench.md",
   "macos-desktop-app--macos-signing-and-packaging.md",
   "macos-desktop-app.md",
+  "modules--cmd.md",
   "overview.md",
   "runtime-and-agents--agent-contracts-and-providers.md",
   "runtime-and-agents--agentops-tools-and-sessions.md",
