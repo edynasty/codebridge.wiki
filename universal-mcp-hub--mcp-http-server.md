@@ -69,32 +69,33 @@ flowchart LR
 
 ### 过期清理、目录同步与 `serverForRequest`
 
-- `pruneExpiredLocked` 按 `now.Add(-SessionTimeout)` 同时清理 `streamSessions` 与 `statelessServers` 及其对应的 `liveServers`；`notifyCatalogChanged` 快照 `liveServers`，调用 `invalidateToolSync` 后以 5 秒超时异步执行 `syncTools`（[`internal/mcphub/server.go:666-702`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L666-L702)）。
-- `serverForRequest` 分支逻辑（[`internal/mcphub/server.go:704-815`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L704-L815)）：
+- `EvictOAuthClient(clientID string) int` 与 `EvictToken(tokenID string) int` 会在加锁状态下立即从 `streamSessions`、`statelessServers` 与 `liveServers` 中删除匹配会话：前者匹配 `Kind == "oauth"` 且 `ClientID` 相等的条目，后者匹配 `Kind == "bearer"` 且 `TokenID` 相等的条目，均返回驱逐计数（[`internal/mcphub/server.go:666-735`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L666-L735)）。
+- `isRevokedOAuthSession` 仅在配置了 `EmbeddedAS`、会话类型为 `oauth` 且 `clientID` 非空时调用 `EmbeddedAS.IsClientActive(clientID)` 并将结果取反；`pruneExpiredLocked` 除按 `now.Add(-SessionTimeout)` 清理 `streamSessions` 与 `statelessServers`/`liveServers` 外，还会清理已撤销的 OAuth 会话及对应的 `liveServers` 条目；`notifyCatalogChanged` 快照 `liveServers`，调用 `invalidateToolSync` 后以 5 秒超时异步执行 `syncTools`（[`internal/mcphub/server.go:737-793`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L737-L793)）。
+- `serverForRequest` 分支逻辑（[`internal/mcphub/server.go:795-906`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L795-L906)）：
   - **无状态 `streamable_http`**：按 `statelessClientKey`（含 `AccountID`、`ScopeChannel`、`FixedHostID`、`AuthKind`、`TokenID`、`OAuthClientID`、`Subject` 与经 `sanitizeUserAgentName` 清洗的 `UserAgent`）复用或创建 `sessionMCPServer`（首次同步 10 秒超时）。若 `len(statelessServers) >= MaxSessions`，按最旧 `lastActive` 驱逐一条缓存条目，再二次检查并发重复创建。
   - **有状态 `streamable_http` 且带 `SessionID`**：命中 `streamSessions` 则返回对应 `srv.server`；若未知或已过期，直接返回轻量 `s.protoServer`，使 SDK 返回 `404` 而无需触发一次无意义的 `syncTools`。
   - **新有状态会话 / SSE `GET`**：构造新 `sessionMCPServer`，执行 10 秒超时初始 `syncTools` 并经 `Slot`/`CaptureSrv` 回填。
 
-`newSessionMCPServer` 声明 `Tools.ListChanged: true` 与 `compat.UniversalInstructions`，并挂载接收中间件：每次调用更新 `recordActivity`，在 `tools/list` 且 `needsToolSync(5 * time.Second)` 时重同步工具（失败返回 JSON-RPC `CodeInternalError`）（[`internal/mcphub/server.go:840-887`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L840-L887)）。`syncTools` 基于 `toolDigest`（工具 JSON 的 SHA-256 前 8 字节十六进制）增量调用 `AddTool` 与 `RemoveTools`（[`internal/mcphub/server.go:1078-1130`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1078-L1130)）。`makeToolHandler` 与 `decodeToolArgs` 要求参数为 JSON 对象（空或 `null` 视为空 map），向 `Provider.CallTool` 传入 `WithCallerClientName`，结果经 `compat.SanitizeResult` 净化，错误转为 `CallToolResult.SetError`，且审计日志仅记录元数据（工具名、调用方、鉴权类型、耗时等），不记录参数或凭据（[`internal/mcphub/server.go:1132-1196`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1132-L1196)）。
+`newSessionMCPServer` 声明 `Tools.ListChanged: true` 与 `compat.UniversalInstructions`，并挂载接收中间件：每次调用更新 `recordActivity`，在 `tools/list` 且 `needsToolSync(5 * time.Second)` 时重同步工具（失败返回 JSON-RPC `CodeInternalError`）（[`internal/mcphub/server.go:931-978`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L931-L978)）。`syncTools` 基于 `toolDigest`（工具 JSON 的 SHA-256 前 8 字节十六进制）增量调用 `AddTool` 与 `RemoveTools`（[`internal/mcphub/server.go:1169-1221`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1169-L1221)）。`makeToolHandler` 与 `decodeToolArgs` 要求参数为 JSON 对象（空或 `null` 视为空 map），向 `Provider.CallTool` 传入 `WithCallerClientName`，结果经 `compat.SanitizeResult` 净化，错误转为 `CallToolResult.SetError`，且审计日志仅记录元数据（工具名、调用方、鉴权类型、耗时等），不记录参数或凭据（[`internal/mcphub/server.go:1223-1287`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1223-L1287)）。
 
 ## ConnectedClients 聚合与客户端标识解析
 
 `ConnectedClients` 先执行 `pruneExpiredLocked`，再将 `liveServers` 快照按 `appKey{clientName(小写去空白), transport, authKind, tokenID, oauthClientID, subject, scopeChannel, fixedHostID}` 合并为 `[]ConnectedClientInfo`：累加 `SessionCount`（单条 `<=0` 视为 `1`）和 `RequestCount`，保留最早 `ConnectedAt`，以最新 `LastActiveAt` 的条目更新 `SessionID` 与非空 `ClientVersion`（缺失时补齐 `ClientVersion`/`TokenLabel`），最后按 `LastActiveAt` 降序、`ConnectedAt` 降序、`SessionID` 升序排列（[`internal/mcphub/server.go:210-283`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L210-L283)）。
 
 - **指纹脱敏与 UA 规范化**：`sessionFingerprint` 计算 `SHA-256` 前 6 字节十六进制并加 `"sess_"` 前缀，避免泄露真实 `Mcp-Session-Id`；`sanitizeUserAgentName` 仅取首个空白分隔的产品 token 且截断至 64 字节（[`internal/mcphub/server.go:285-303`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L285-L303)）。
-- **活动记录**：`recordActivity` 对非 `notifications/` 方法累加 `requestCount`，截取 `ClientInfo.Name`（最多 128 字节）与 `Version`（最多 64 字节），在 `initialize` 时记录初始化日志（[`internal/mcphub/server.go:898-953`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L898-L953)）。
-- **标识解析优先级**：配合 `isGenericMCPClientName`、`isGenericTokenLabel`、`isGenericUserAgent` 过滤通用 SDK/占位名与通用浏览器/HTTP 库 UA（[`internal/mcphub/server.go:955-994`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L955-L994)），`resolvedClientIdentityLocked` 按序选取：
+- **活动记录**：`recordActivity` 对非 `notifications/` 方法累加 `requestCount`，截取 `ClientInfo.Name`（最多 128 字节）与 `Version`（最多 64 字节），在 `initialize` 时记录初始化日志（[`internal/mcphub/server.go:989-1044`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L989-L1044)）。
+- **标识解析优先级**：配合 `isGenericMCPClientName`、`isGenericTokenLabel`、`isGenericUserAgent` 过滤通用 SDK/占位名与通用浏览器/HTTP 库 UA（[`internal/mcphub/server.go:1046-1085`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1046-L1085)），`resolvedClientIdentityLocked` 按序选取：
   1. 非通用的实时 OAuth 客户端名（`auth.ClientDisplayName` 优先于 `id.ClientName`）；若 `mcpName` 也非通用且互不包含，则拼为 `oauthName (mcpName)`。
   2. 非通用 `mcpName`。
   3. 非通用 `tokenLabel`。
   4. 非通用 `userAgent`。
   5. 兜底依次为 `tokenLabel`、`mcpName`、`userAgent`、`"MCP Client"`。
 
-  `resolvedAuditClientName` 在名称非 `"MCP Client"` 且尚未包含版本号时追加版本号供下游审计使用（[`internal/mcphub/server.go:996-1053`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L996-L1053)）。
+  `resolvedAuditClientName` 在名称非 `"MCP Client"` 且尚未包含版本号时追加版本号供下游审计使用（[`internal/mcphub/server.go:1087-1144`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1087-L1144)）。
 
 ## 响应写入包装器与 gzipMiddleware
 
-`server.go` 定义两类轻量 `ResponseWriter` 包装器（[`internal/mcphub/server.go:1198-1273`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1198-L1273)）：
+`server.go` 定义两类轻量 `ResponseWriter` 包装器（[`internal/mcphub/server.go:1289-1364`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L1289-L1364)）：
 
 - `headerCaptureWriter`：记录首次 `statusCode`（直接 `Write` 时默认为 `200`），实现 `Flush()` 与 `Unwrap()`。
 - `sseEndpointCaptureWriter`：在每次 `Write` 时即时透传字节不阻塞流式帧，同时在内部缓冲（上限 4096 字节）中扫描 `sessionid=`（至 `\r`/`\n`/`&`/空格截止），捕获一次后重置缓冲并回调 `onSessionID`，实现 `Flush()`、`Hijack()` 与 `Unwrap()`。
@@ -109,10 +110,10 @@ flowchart LR
 
 ### 关键测试覆盖
 
-- `TestServerStreamableHTTPSSEHostScopedAndSecurity`（[`internal/mcphub/server_test.go:141-413`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L141-L413)）：覆盖 `/healthz`、未鉴权 `401` + RFC 9728 `WWW-Authenticate`、DNS Rebinding `Host` 返回 `403`、有状态 `/mcp`、跨账号复用 `Mcp-Session-Id` 拦截、`compat` 净化与 `Meta` 剥离、Legacy SSE、脱敏 `ConnectedClients`、`MaxSessions=2` 限流以及 OAuth JWT 访问 `/hosts/mac-1/mcp`。
-- `TestServerRootPathMCPCompatibilityAndUnknownPath404`（[`internal/mcphub/server_test.go:415-576`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L415-L576)）：验证 `/` 的 RFC 9728 401、未知路径 `404`、不可信 `Host` `403`，以及根 audience JWT、`/mcp` audience JWT 与静态 Bearer token 在 `/` 上的兼容性。
-- `TestServerConnectedClientsDeduplicatesRepeatedSessionsAndPropagatesCallerName`（[`internal/mcphub/server_test.go:578-710`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L578-L710)）与 `TestResolvedClientIdentityFallbacksAndGenericSDKNames`（[`internal/mcphub/server_test.go:712-763`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L712-L763)）：验证多会话聚合去重、`RequestCount` 汇总、调用方名称透传及通用名回退规则。
-- `TestServerStatelessModeCachesClientAndTracksConnectedClients`（[`internal/mcphub/server_test.go:765-843`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L765-L843)）：验证无状态缓存与 `ConnectedClients` 统计。
+- `TestServerStreamableHTTPSSEHostScopedAndSecurity`（[`internal/mcphub/server_test.go:144-416`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L144-L416)）：覆盖 `/healthz`、未鉴权 `401` + RFC 9728 `WWW-Authenticate`、DNS Rebinding `Host` 返回 `403`、有状态 `/mcp`、跨账号复用 `Mcp-Session-Id` 拦截、`compat` 净化与 `Meta` 剥离、Legacy SSE、脱敏 `ConnectedClients`、`MaxSessions=2` 限流以及 OAuth JWT 访问 `/hosts/mac-1/mcp`。
+- `TestServerRootPathMCPCompatibilityAndUnknownPath404`（[`internal/mcphub/server_test.go:418-579`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L418-L579)）：验证 `/` 的 RFC 9728 401、未知路径 `404`、不可信 `Host` `403`，以及根 audience JWT、`/mcp` audience JWT 与静态 Bearer token 在 `/` 上的兼容性。
+- `TestServerConnectedClientsDeduplicatesRepeatedSessionsAndPropagatesCallerName`（[`internal/mcphub/server_test.go:581-713`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L581-L713)）与 `TestResolvedClientIdentityFallbacksAndGenericSDKNames`（[`internal/mcphub/server_test.go:715-766`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L715-L766)）：验证多会话聚合去重、`RequestCount` 汇总、调用方名称透传及通用名回退规则。
+- `TestServerStatelessModeCachesClientAndTracksConnectedClients`（[`internal/mcphub/server_test.go:768-846`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server_test.go#L768-L846)）：验证无状态缓存与 `ConnectedClients` 统计。
 - `TestAcceptsGzipParsing` 与 `TestGzipMiddlewareNeverCompressesSSEOrSmallPayloads`（[`internal/mcphub/gzip_test.go:20-97`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/gzip_test.go#L20-L97)）：覆盖 RFC 9110 `q` 权重规则及 `/sse`、`text/event-stream`、小响应透传。
 - `TestServerStreamableJSONResponseGzipAndSyncCache`（[`internal/mcphub/gzip_test.go:109-275`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/gzip_test.go#L109-L275)）：在禁用客户端自动解压下验证 `tools/list` gzip 压缩率（>=3x）、复用 `initialize` 同步缓存（`ListTools` 仅调用 1 次）及 `OnCatalogChanged` 触发动态刷新。
 
@@ -121,5 +122,5 @@ flowchart LR
 - `gzipResponseWriter` 未实现 `http.Hijacker` 与 `Unwrap()`（[`internal/mcphub/gzip.go:121-259`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/gzip.go#L121-L259)）；任何依赖连接劫持的扩展路由（如 WebSocket）必须携带 `Upgrade` 头或位于 `isSSEEndpointPath` 旁路范围内，否则升级会失败。
 - `ExtraRoutes` 挂载在 `guard` 之外但处于 `gzipMiddleware` 之内（[`internal/mcphub/server.go:305-379`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L305-L379)）；新增自定义路由须自行承担 Host/Origin 与鉴权校验。
 - `EventsMiddleware` 仅包裹 `handleStreamable` 的 `s.streamable`，不作用于 `handleSSE`。
-- 无状态 `statelessServers` 的 `MaxSessions` LRU 驱逐计数独立于有状态 `streamSessions + activeSSECount`（[`internal/mcphub/server.go:704-815`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L704-L815)），无状态模式下 `sessionFP` 也保持为初始化时的 `AccountID|Subject|RFC3339Nano` 哈希。
+- 无状态 `statelessServers` 的 `MaxSessions` LRU 驱逐计数独立于有状态 `streamSessions + activeSSECount`（[`internal/mcphub/server.go:795-906`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L795-L906)），无状态模式下 `sessionFP` 也保持为初始化时的 `AccountID|Subject|RFC3339Nano` 哈希。
 - 修改 `handleStreamable` 日志噪声控制时不得放宽未鉴权 `DELETE /mcp` 探测的 fail-closed 401 响应（[`internal/mcphub/server.go:421-552`](https://github.com/edynasty/codebridge/blob/main/internal/mcphub/server.go#L421-L552)）。
