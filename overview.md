@@ -129,14 +129,14 @@ bash desktop/macos/Building/check-signing-identity.sh
 
 ```bash
 REV="$(git rev-parse --short HEAD)"
-make build-daemon VERSION="0.4.2-${REV}"
+make build-daemon VERSION="0.4.3-${REV}"
 bash desktop/macos/Building/build-app.sh \
-  --version 0.4.2 \
+  --version 0.4.3 \
   --build-number "${REV}" \
   --daemon bin/codebridged
 ```
 
-- 示例版本号 `0.4.2` 来自快速安装流程（[`README.md:64-85`](https://github.com/edynasty/codebridge/blob/main/README.md#L64-L85)）；手动安装小节仍保留 `0.1.0-${REV}` 示例（[`README.md:192-203`](https://github.com/edynasty/codebridge/blob/main/README.md#L192-L203)）。`make build-daemon` 以 `CGO_ENABLED=1` 编译 `codebridged`（`Makefile:70-85`）。
+- 示例版本号 `0.4.3` 来自快速安装流程（[`README.md:64-85`](https://github.com/edynasty/codebridge/blob/main/README.md#L64-L85)）；手动安装小节仍保留 `0.1.0-${REV}` 示例（[`README.md:192-203`](https://github.com/edynasty/codebridge/blob/main/README.md#L192-L203)）。`make build-daemon` 以 `CGO_ENABLED=1` 编译 `codebridged`（`Makefile:70-85`）。
 - 打包脚本支持通过 `--sign-identity` / `--team-id`（或环境变量 `CODEBRIDGE_SIGNING_IDENTITY` / `CODEBRIDGE_TEAM_ID`）指定证书与 Team ID，将 `codebridged` 嵌入 `Contents/Resources/DaemonPayload/codebridged`，按嵌套优先顺序完成签名并执行严格验签（[`README.md:192-203`](https://github.com/edynasty/codebridge/blob/main/README.md#L192-L203)）；脚本实现细节见 `macos-desktop-app`。
 
 ### 3. 安装应用与外部 LaunchAgent 服务
