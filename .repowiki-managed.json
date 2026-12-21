@@ -33,7 +33,6 @@
   "macos-desktop-app--macos-app-workbench.md",
   "macos-desktop-app--macos-signing-and-packaging.md",
   "macos-desktop-app.md",
-  "modules--cmd.md",
   "overview.md",
   "runtime-and-agents--agent-contracts-and-providers.md",
   "runtime-and-agents--agentops-tools-and-sessions.md",
@@ -42,5 +41,13 @@
   "runtime-and-agents--runengine-process-lifecycle.md",
   "runtime-and-agents--runtime-store-and-migrations.md",
   "runtime-and-agents.md",
-  "testing-and-verification.md"
+  "testing-and-verification.md",
+  "universal-mcp-hub--auth-tokens-and-admin.md",
+  "universal-mcp-hub--compat-and-schema.md",
+  "universal-mcp-hub--hub-cli-and-runner.md",
+  "universal-mcp-hub--mcp-http-server.md",
+  "universal-mcp-hub--multihost-router.md",
+  "universal-mcp-hub--reverse-ws-registry.md",
+  "universal-mcp-hub.md",
+  "windows-desktop-app.md"
 ]

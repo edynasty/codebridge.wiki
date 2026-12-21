@@ -41,5 +41,11 @@
   - [[RunEngine 跨平台进程调度与恢复|runtime-and-agents--runengine-process-lifecycle]]
   - [[Runtime Store 与 Schema 迁移|runtime-and-agents--runtime-store-and-migrations]]
 - [[冒烟验证、性能基准与专项实验|testing-and-verification]]
-- **modules**
-  - [[cmd|modules--cmd]]
+- [[通用多机 MCP Hub 与路由引擎|universal-mcp-hub]]
+  - [[Fail-Closed 鉴权、安全防护与回环管理面|universal-mcp-hub--auth-tokens-and-admin]]
+  - [[通用 MCP 兼容性过滤与 Schema 归一化|universal-mcp-hub--compat-and-schema]]
+  - [[Hub 命令行入口与双模启动编排|universal-mcp-hub--hub-cli-and-runner]]
+  - [[统一 MCP HTTP 服务与传输层|universal-mcp-hub--mcp-http-server]]
+  - [[多机路由与工具提供者抽象|universal-mcp-hub--multihost-router]]
+  - [[反向 WebSocket 链路与主机注册中心|universal-mcp-hub--reverse-ws-registry]]
+- [[Windows 桌面应用与安装器|windows-desktop-app]]
