@@ -96,7 +96,7 @@ OAuth 2.1 与嵌入式 Hub 运维管理方面：`buildEmbeddedOAuth` 在 `AuthMo
 
 ### 批量代码工具（`fasttools`）
 
-针对隧道约 60 秒单次响应上限，守护进程注册了 5 个高频批量工具以压缩往返次数（[`internal/daemon/fasttools.go:246-324`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/fasttools.go#L246-L324)）：
+针对隧道约 60 秒单次响应上限，守护进程注册了 5 个高频批量工具以压缩往返次数（[`internal/daemon/fasttools.go:246-325`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/fasttools.go#L246-L325)）：
 
 - `read_batch`：单次最多读取 40 个文件行片段，共享字节预算（默认 32 KB，硬上限 64 KB），支持 `start_line`/`end_line` 或 `tail_lines`。
 - `quick_outline`：单次最多解析 40 个文件的符号大纲或去函数体签名（`mode='skeleton'`），覆盖 Go、Swift、TS/JS、Python、Rust、Java/Kotlin、C/C++、Markdown、JSON/YAML/TOML 与 SQL。
@@ -108,7 +108,7 @@ OAuth 2.1 与嵌入式 Hub 运维管理方面：`buildEmbeddedOAuth` 在 `AuthMo
 
 ### 原生文件工具与 `projectops` 安全路径/补丁引擎
 
-单文件原生工具注册为 `read`、`write`、`edit`、`ls`、`find`、`grep`（[`internal/daemon/nativefiletools.go:251-319`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/nativefiletools.go#L251-L319)）。`nativeFileCallAs` 同样采用 `RLock` 与 `writeMu` 读写锁分离（避免长耗时读阻塞写、同时允许吊销时用写锁排空在途操作），经 `d.resolvePrincipal(ctx, class)` 解析主体并调用 `g.effectiveLiveGrant(class, principalID)` 获取存活授权，在构造 `projectops.NewScopedNativeFiles` 后对解析符号链接后的规范路径逐项校验授权与行为动词，并对所有返回路径与匹配文本执行密钥脱敏（[`internal/daemon/nativefiletools.go:116-223`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/nativefiletools.go#L116-L223)）。其中 `nativePiEdit` 要求所有替换片段精确唯一、互不重叠并携带源摘要写入；`readNativeFile` 通过 `ReadFiltered` 对命中的已知密钥执行等长 `*` 掩码，确保字节分页偏移与源摘要保持一致（[`internal/daemon/nativefiletools.go:358-434`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/nativefiletools.go#L358-L434)）。
+单文件原生工具注册为 `read`、`write`、`edit`、`ls`、`find`、`grep`（[`internal/daemon/nativefiletools.go:251-328`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/nativefiletools.go#L251-L328)）。`nativeFileCallAs` 同样采用 `RLock` 与 `writeMu` 读写锁分离（避免长耗时读阻塞写、同时允许吊销时用写锁排空在途操作），经 `d.resolvePrincipal(ctx, class)` 解析主体并调用 `g.effectiveLiveGrant(class, principalID)` 获取存活授权，在构造 `projectops.NewScopedNativeFiles` 后对解析符号链接后的规范路径逐项校验授权与行为动词，并对所有返回路径与匹配文本执行密钥脱敏（[`internal/daemon/nativefiletools.go:116-223`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/nativefiletools.go#L116-L223)）。其中 `nativePiEdit` 要求所有替换片段精确唯一、互不重叠并携带源摘要写入；`readNativeFile` 通过 `ReadFiltered` 对命中的已知密钥执行等长 `*` 掩码，确保字节分页偏移与源摘要保持一致（[`internal/daemon/nativefiletools.go:367-443`](https://github.com/edynasty/codebridge/blob/main/internal/daemon/nativefiletools.go#L367-L443)）。
 
 `internal/projectops` 提供底层文件系统边界与项目补丁引擎：
 
